@@ -12,6 +12,10 @@ Choose a race, choose a base playlist, and assign songs to kilometers ("this one
 
 *Screenshots use sample songs and a simulated run.*
 
+## Why I built it
+
+KMxM comes from my passion for running, and from needing that extra push when a run gets hard. The right song at the right moment can give me that push, so I wanted to choose in advance exactly where it would come.
+
 ## What it does
 
 - **Songs by distance.** Each song plays once when you reach its kilometer. Decimals work (7.5 km).
@@ -66,7 +70,7 @@ swift test
 
 ## How it was built
 
-I came up with the idea, defined how the app should behave, made the design choices and tried it on my own iPhone. The code was written with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool.
+I defined how the app should behave, made the design choices and tried it on my own iPhone. The code was written with [Claude Code](https://claude.com/claude-code), Anthropic's AI coding tool.
 
 ## Race data
 
