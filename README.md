@@ -8,6 +8,8 @@ Choose a race, choose a base playlist, and assign songs to kilometers ("this one
   <img src="docs/plan.png" width="250" alt="Plan screen: race, base playlist and a song for each kilometer">
   <img src="docs/race.png" width="250" alt="Run screen: large distance counter and the song playing now">
   <img src="docs/finder.png" width="250" alt="Race finder: races near New York in March 2027">
+  <img src="docs/chorus.png" width="250" alt="Chorus screen: the song starts at 0:45">
+  <img src="docs/message.png" width="250" alt="Voice message screen: choose the kilometer and who it is from">
 </p>
 
 *Screenshots use sample songs and a simulated run.*
@@ -53,7 +55,7 @@ Built with Swift and SwiftUI, with no third-party libraries. Names and comments 
 This is a personal project, not an App Store release.
 
 - 44 automated tests cover the song engine, voice messages, GPS filter, race parsers and saved data.
-- On an iPhone 16 Pro Max, in a simulated run with real music, both programmed songs started within about a second, and the run recovered after the app was force-closed. A song set to start at 0:45 began there, and voice messages played with the app in the background.
+- On an iPhone 16 Pro Max, in a simulated run with real music, both programmed songs started within about a second, and the run recovered after the app was force-closed. A song set to start at 0:45 began there, and voice messages played with the app in the background. Audio sent from another app's share menu was received and saved to the plan.
 - Real-world GPS accuracy and battery use on a long run still need to be measured outdoors.
 
 **Next:** read distance from a Garmin watch over Bluetooth.
