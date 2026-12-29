@@ -20,7 +20,7 @@ KMxM comes from my passion for running, and from needing that extra push when a 
 
 - **Songs by distance.** Each song plays once when you reach its kilometer. Decimals work (7.5 km).
 - **Start at the chorus.** Pick the exact second where a song begins.
-- **Voice messages.** Record a message from family or friends for any kilometer, or share an audio file to KMxM from another app. The music gets quieter while it plays.
+- **Voice messages.** Record a message from family or friends for any kilometer, or send an audio file to KMxM from another app's share menu. The music gets quieter while it plays.
 - **Works offline during the run.** It uses GPS and songs downloaded in Apple Music.
 - **Built to keep running with the screen locked.**
 - **Recovers from failures.** If a song doesn't start, it retries and then falls back to the playlist. If the app closes mid-run, it picks up where it was without repeating songs.
@@ -38,6 +38,7 @@ KMxM comes from my passion for running, and from needing that extra push when a 
 | [`Core/Carreras.swift`](Core/Carreras.swift) | Reads three race calendars and merges duplicates. |
 | [`App/Fuentes.swift`](App/Fuentes.swift) | Distance sources behind one protocol: GPS and simulation today, a Garmin watch later. |
 | [`App/Voz.swift`](App/Voz.swift) | Plays voice messages over the music and records new ones. |
+| [`Compartir/`](Compartir) | Share extension that receives audio from other apps. |
 | [`App/MusicaApple.swift`](App/MusicaApple.swift) | Controls the Music app through Apple's MediaPlayer framework. |
 
 Two decisions worth explaining:
@@ -62,7 +63,7 @@ This is a personal project, not an App Store release.
 You need a Mac with a recent version of Xcode. It was built with Xcode 27.3 and targets iOS 17 or later.
 
 1. Open `KmMusica.xcodeproj`.
-2. Under *Signing & Capabilities*, choose your own team and change the bundle identifier.
+2. Under *Signing & Capabilities*, choose your own team for both targets. Then replace `com.example.kmxm` with your own identifier in the bundle identifiers and in the `GRUPO_APP` build setting.
 3. Run it on an iPhone. The simulator has no Apple Music library, so real playback needs a phone.
 
 Run the tests with:

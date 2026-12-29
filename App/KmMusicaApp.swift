@@ -6,6 +6,7 @@ struct KmMusicaApp: App {
     @StateObject private var corredor: Corredor
     @AppStorage("idioma") private var idioma = "es"
     @State private var recibido: Recibido?
+    @Environment(\.scenePhase) private var fase
     init() {
         #if DEBUG
         _corredor = StateObject(wrappedValue: Demo.corredor())
@@ -23,17 +24,9 @@ struct KmMusicaApp: App {
             .environmentObject(corredor)
             .preferredColorScheme(.dark)
             .tint(.lima)
-            .onOpenURL { u in
-                guard u.isFileURL else { return }
-                if corredor.carrera != nil {
-                    try? FileManager.default.removeItem(at: u)
-                    corredor.aviso = tr("Termina la carrera y vuelve a compartir el audio.", "Finish your run, then share the audio again."); return
-                }
-                // Si había otra ventana abierta se cierra; si no, esta no aparecería.
-                UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first?.dismiss(animated: false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { recibido = Recibido(url: u) }
-            }
-            .sheet(item: $recibido) { r in
+            .onChange(of: fase, initial: true) { if fase == .active { Buzon.ajustes?.set(idioma, forKey: "idioma"); revisarBuzon() } }
+            .onChange(of: corredor.carrera == nil) { revisarBuzon() }
+            .sheet(item: $recibido, onDismiss: revisarBuzon) { r in
                 let filas = corredor.plan.filas
                 PantallaMensaje(km: filas.first { corredor.plan.mensaje(en: $0) == nil } ?? filas.first ?? 1, recibido: r.url).environmentObject(corredor).tint(.lima)
             }
@@ -41,6 +34,16 @@ struct KmMusicaApp: App {
                 Button(tr("Entendido", "OK"), role: .cancel) {}
             } message: { Text(corredor.aviso ?? "") }
         }
+    }
+}
+
+extension KmMusicaApp {
+    /// Muestra el audio que llegó desde WhatsApp u otra app. Si estás corriendo, espera a que termines.
+    private func revisarBuzon() {
+        guard corredor.carrera == nil, recibido == nil, let u = Buzon.primero else { return }
+        // Si había otra ventana abierta se cierra; si no, esta no aparecería.
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first?.dismiss(animated: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if recibido == nil { recibido = Recibido(url: u) } }
     }
 }
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>GrupoApp</key><string>$(GRUPO_APP)</string>
+<key>NSExtension</key><dict>
+<key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+<key>NSExtensionPrincipalClass</key><string>Compartir</string>
+<key>NSExtensionAttributes</key><dict>
+<key>NSExtensionActivationRule</key><string>SUBQUERY(extensionItems, $e, SUBQUERY($e.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.audio" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "org.xiph.ogg-audio" OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url" OR ANY $a.registeredTypeIdentifiers == "public.data").@count &gt; 0).@count &gt; 0</string>
+</dict></dict>
+</dict></plist>
