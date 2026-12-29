@@ -11,6 +11,9 @@ final class Corredor: ObservableObject {
     @Published var velocidad = 60.0 { didSet { (fuente as? FuenteSimulada)?.kmPorHora = velocidad } }
 
     let musica: ControlMusica
+    let voz = Voz()
+    /// De quién es el mensaje que suena ahora.
+    @Published private(set) var hablando: String?
     private var motor: Motor?
     private var fuente: FuenteDistancia?
     private var reloj: Timer?
@@ -26,7 +29,7 @@ final class Corredor: ObservableObject {
     func iniciar(simulada: Bool, con otro: Plan? = nil) {
         guard carrera == nil else { return }
         let p = otro ?? plan
-        guard !p.playlists.isEmpty || !p.activos.isEmpty else {
+        guard !p.playlists.isEmpty || !p.activos.isEmpty || !p.mensajesActivos.isEmpty else {
             aviso = tr("Elige una playlist base o ajusta la canción de algún kilómetro.", "Choose a base playlist or set a song for a kilometer."); return
         }
         guard musica is MusicaApple == false || MusicaApple.permiso else {
@@ -35,7 +38,7 @@ final class Corredor: ObservableObject {
         guard simulada || GPS().permitido else {
             aviso = tr("Falta el permiso de ubicación. Ábrelo en Revisar antes de correr.", "Location permission is missing. Open Pre-run check."); return
         }
-        let m = Motor.nueva(plan: p, simulada: simulada, musica: musica)
+        let m = Motor.nueva(plan: p, simulada: simulada, musica: musica, voz: voz)
         conectar(m)
         m.arrancar()
         carrera = m.estado
@@ -51,7 +54,7 @@ final class Corredor: ObservableObject {
             archivar(e)
             return
         }
-        let m = Motor(estado: e, musica: musica)
+        let m = Motor(estado: e, musica: musica, voz: voz)
         conectar(m)
         m.recuperar()
         carrera = m.estado
@@ -81,6 +84,7 @@ final class Corredor: ObservableObject {
         motor.pulso()
         carrera = motor.estado
         senal = fuente?.senal ?? ""
+        hablando = voz.actual?.nombre
         let e = musica.estado
         sonando = e.sonando ? e.titulo : nil
     }

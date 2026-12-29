@@ -19,6 +19,8 @@ KMxM comes from my passion for running, and from needing that extra push when a 
 ## What it does
 
 - **Songs by distance.** Each song plays once when you reach its kilometer. Decimals work (7.5 km).
+- **Start at the chorus.** Pick the exact second where a song begins.
+- **Voice messages.** Record a message from family or friends for any kilometer. The music gets quieter while it plays.
 - **Works offline during the run.** It uses GPS and songs downloaded in Apple Music.
 - **Built to keep running with the screen locked.**
 - **Recovers from failures.** If a song doesn't start, it retries and then falls back to the playlist. If the app closes mid-run, it picks up where it was without repeating songs.
@@ -35,6 +37,7 @@ KMxM comes from my passion for running, and from needing that extra push when a 
 | [`Core/Medidor.swift`](Core/Medidor.swift) | Turns raw GPS points into distance, discarding imprecise points, jumps and jitter. |
 | [`Core/Carreras.swift`](Core/Carreras.swift) | Reads three race calendars and merges duplicates. |
 | [`App/Fuentes.swift`](App/Fuentes.swift) | Distance sources behind one protocol: GPS and simulation today, a Garmin watch later. |
+| [`App/Voz.swift`](App/Voz.swift) | Plays voice messages over the music and records new ones. |
 | [`App/MusicaApple.swift`](App/MusicaApple.swift) | Controls the Music app through Apple's MediaPlayer framework. |
 
 Two decisions worth explaining:
@@ -48,8 +51,8 @@ Built with Swift and SwiftUI, with no third-party libraries. Names and comments 
 
 This is a personal project, not an App Store release.
 
-- 35 automated tests cover the song engine, GPS filter, race parsers and saved data.
-- On an iPhone 16 Pro Max, in a simulated run with real music, both programmed songs started within about a second, and the run recovered after the app was force-closed.
+- 44 automated tests cover the song engine, voice messages, GPS filter, race parsers and saved data.
+- On an iPhone 16 Pro Max, in a simulated run with real music, both programmed songs started within about a second, and the run recovered after the app was force-closed. A song set to start at 0:45 began there, and voice messages played with the app in the background.
 - Real-world GPS accuracy and battery use on a long run still need to be measured outdoors.
 
 **Next:** read distance from a Garmin watch over Bluetooth.

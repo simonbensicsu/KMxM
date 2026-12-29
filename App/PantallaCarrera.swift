@@ -21,6 +21,10 @@ struct PantallaCarrera: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 12)
+                if let h = corredor.hablando {
+                    Label(tr("Mensaje de \(h)", "Message from \(h)"), systemImage: "waveform").font(.headline).foregroundStyle(Color.lima)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 10)
+                }
                 tarjeta(c)
                 proxima(c).padding(.vertical, 20)
                 if c.simulada {

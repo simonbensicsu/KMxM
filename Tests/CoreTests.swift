@@ -12,7 +12,9 @@ private final class MusicaFalsa: ControlMusica {
     var colas: [[UInt64]] = []
     var parada = false
     func esDePlaylist(_ id: UInt64) -> Bool { playlist.contains(id) }
-    func poner(cancion: UInt64?, despuesDe ultima: UInt64?) {
+    var inicios: [Double?] = []
+    func poner(cancion: UInt64?, inicio: Double?, despuesDe ultima: UInt64?) {
+        inicios.append(inicio)
         ordenes.append(cancion)
         let cola = construirCola(playlist: playlist, cancion: cancion, despuesDe: ultima)
         colas.append(cola)
@@ -314,5 +316,99 @@ final class CarrerasTests: XCTestCase {
         let r = Carreras.unir([[a], [b, c]])
         XCTAssertEqual(r.map(\.id).sorted(), ["1", "3"])
         XCTAssertEqual(r.first { $0.id == "1" }?.distancias, [21.1, 42.2])
+    }
+}
+
+private final class VozFalsa: ControlVoz {
+    var hablando = false, puede = true
+    var dichos: [String] = []
+    func decir(_ m: Mensaje) -> Bool { dichos.append(m.nombre); hablando = puede; return puede }
+    func callar() { hablando = false }
+}
+
+final class CoroYMensajesTests: XCTestCase {
+    private let musica = MusicaFalsa(), voz = VozFalsa()
+    private func mensaje(_ km: Double, _ n: String) -> Mensaje { Mensaje(km: km, nombre: n, archivo: "a.m4a", duracion: 5) }
+    private func iniciar(_ p: Plan) -> Motor {
+        let m = Motor.nueva(plan: p, simulada: true, musica: musica, voz: voz, ahora: t0)
+        m.arrancar(ahora: t0); m.pulso(ahora: t0 + 1)
+        return m
+    }
+
+    func testEmpiezaEnElCoroTambienAlReintentar() {
+        var p = plan([1, 2]); p.empezar(km: 1, en: 45)
+        let m = iniciar(p)
+        musica.responde = false
+        m.avanzar(metros: 1000, ahora: t0 + 10); m.pulso(ahora: t0 + 16)
+        musica.responde = true
+        m.pulso(ahora: t0 + 22); m.pulso(ahora: t0 + 23)
+        m.avanzar(metros: 1000, ahora: t0 + 100)
+        XCTAssertEqual(musica.inicios, [nil, 45, 45, 45, nil])
+    }
+
+    func testMensajeSuenaUnaVezSinTocarLaMusica() {
+        var p = plan([]); p.asignar(mensaje(1, "Mamá"))
+        let m = iniciar(p), antes = musica.ordenes.count
+        m.avanzar(metros: 999, ahora: t0 + 5); XCTAssertEqual(voz.dichos, [])
+        m.avanzar(metros: 2, ahora: t0 + 6); XCTAssertEqual(voz.dichos, ["Mamá"])
+        voz.hablando = false
+        m.avanzar(metros: 500, ahora: t0 + 9); m.pulso(ahora: t0 + 10)
+        XCTAssertEqual(voz.dichos, ["Mamá"]); XCTAssertEqual(musica.ordenes.count, antes)
+        XCTAssertTrue(m.estado.registro.contains { $0.texto == "Mensaje de Mamá: sonó" && $0.tipo == .bien })
+    }
+
+    func testCancionYMensajeJuntosPrimeroLaCancion() {
+        var p = plan([1]); p.asignar(mensaje(1, "Mamá"))
+        let m = iniciar(p)
+        m.avanzar(metros: 1000, ahora: t0 + 5)
+        XCTAssertEqual(musica.ordenes.last, 1); XCTAssertEqual(voz.dichos, [])
+        m.pulso(ahora: t0 + 6); XCTAssertEqual(voz.dichos, ["Mamá"])
+    }
+
+    func testSiLaCancionFallaElMensajeSuenaIgual() {
+        var p = plan([1]); p.asignar(mensaje(1, "Mamá")); musica.noSuenan = [1]
+        let m = iniciar(p)
+        m.avanzar(metros: 1000, ahora: t0 + 5)
+        for s in 6...40 { m.pulso(ahora: t0 + Double(s)) }
+        XCTAssertEqual(voz.dichos, ["Mamá"])
+    }
+
+    func testMensajesEnFila() {
+        var p = plan([]); p.asignar(mensaje(1, "A")); p.asignar(mensaje(1.01, "B"))
+        let m = iniciar(p)
+        m.avanzar(metros: 1100, ahora: t0 + 5); m.pulso(ahora: t0 + 6); XCTAssertEqual(voz.dichos, ["A"])
+        voz.hablando = false; m.pulso(ahora: t0 + 7); XCTAssertEqual(voz.dichos, ["A", "B"])
+    }
+
+    func testMensajeQueNoAbreSeAnota() {
+        var p = plan([]); p.asignar(mensaje(1, "Mamá")); voz.puede = false
+        let m = iniciar(p); m.avanzar(metros: 1000, ahora: t0 + 5); m.pulso(ahora: t0 + 6)
+        XCTAssertEqual(voz.dichos, ["Mamá"])
+        XCTAssertTrue(m.estado.registro.contains { $0.texto == "Mensaje de Mamá: NO SONÓ" && $0.tipo == .mal })
+    }
+
+    func testRecuperarNoRepiteElMensaje() throws {
+        var p = plan([]); p.asignar(mensaje(1, "Mamá"))
+        let m = iniciar(p); m.avanzar(metros: 1000, ahora: t0 + 5)
+        let e = try JSONDecoder().decode(EstadoCarrera.self, from: JSONEncoder().encode(m.estado))
+        voz.hablando = false
+        let otra = Motor(estado: e, musica: musica, voz: voz)
+        otra.recuperar(ahora: t0 + 20); otra.avanzar(metros: 100, ahora: t0 + 21)
+        XCTAssertEqual(voz.dichos, ["Mamá"])
+    }
+
+    func testPlanAntiguoSinMensajesNiCoro() throws {
+        let j = #"{"nombre":"X","detalle":"","distanciaKm":10,"mezclar":false,"playlists":[],"puntos":[{"id":"A8B7DFF3-FEE5-4143-B113-DFC8FA0C591F","km":1,"cancion":{"id":7,"titulo":"T","artista":"A"}}]}"#
+        let p = try JSONDecoder().decode(Plan.self, from: Data(j.utf8))
+        XCTAssertNil(p.puntos[0].inicio); XCTAssertEqual(p.mensajes, [])
+    }
+
+    func testMoverYFilas() throws {
+        var p = plan([3]); p.empezar(km: 3, en: 45.4); p.asignar(mensaje(3, "Mamá")); p.asignar(mensaje(7.5, "B"))
+        XCTAssertTrue(p.filas.contains(7.5))
+        p.mover(de: 3, a: 4.5)
+        XCTAssertEqual(p.punto(en: 4.5)?.inicio, 45); XCTAssertEqual(p.mensaje(en: 4.5)?.nombre, "Mamá"); XCTAssertNil(p.mensaje(en: 3))
+        p.empezar(km: 4.5, en: 0); XCTAssertNil(p.punto(en: 4.5)?.inicio)
+        XCTAssertEqual(try JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(p)), p)
     }
 }

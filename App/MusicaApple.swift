@@ -45,14 +45,16 @@ final class MusicaApple: ControlMusica {
 
     func esDePlaylist(_ id: UInt64) -> Bool { dePlaylist.contains(id) }
 
-    func poner(cancion: UInt64?, despuesDe ultima: UInt64?) {
+    func poner(cancion: UInt64?, inicio: Double?, despuesDe ultima: UInt64?) {
         let cola = construirCola(playlist: orden, cancion: cancion, despuesDe: ultima).compactMap { items[$0] }
         // Si falta la canción pedida no se pone otra en su lugar: el motor lo anota y vuelve a la playlist.
         guard let primera = cola.first, cancion == nil || primera.persistentID == cancion else { return }
         let r = reproductor
         r.shuffleMode = .off
         r.repeatMode = .none
-        r.setQueue(with: MPMediaItemCollection(items: cola))
+        let d = MPMusicPlayerMediaItemQueueDescriptor(itemCollection: MPMediaItemCollection(items: cola))
+        if cancion != nil, let inicio, inicio < primera.playbackDuration { d.setStartTime(inicio, for: primera) }
+        r.setQueue(with: d)
         r.play()
     }
 

@@ -72,6 +72,12 @@ final class Revision: ObservableObject {
                           detalle: plan.activos.isEmpty ? tr("Ninguna todavía", "None yet") : faltan.isEmpty ? tr("\(plan.activos.count) encontradas", "\(plan.activos.count) found")
                               : tr("No encuentro: ", "Can't find: ") + faltan.map(\.cancion.titulo).joined(separator: ", ")))
         }
+        if !plan.mensajesActivos.isEmpty {
+            let malos = plan.mensajesActivos.filter { !Voz.sirve($0) }
+            f.append(Fila(id: tr("Mensajes de voz", "Voice messages"), estado: malos.isEmpty ? .bien : .mal,
+                          detalle: malos.isEmpty ? tr("\(plan.mensajesActivos.count) listos", "\(plan.mensajesActivos.count) ready")
+                              : tr("No puedo abrir: ", "Can't open: ") + malos.map(\.nombre).joined(separator: ", ")))
+        }
         let b = UIDevice.current.batteryLevel
         if b >= 0 { f.append(Fila(id: tr("Batería", "Battery"), estado: b >= 0.5 ? .bien : .atencion, detalle: "\(Int((b * 100).rounded())) %")) }
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
@@ -89,13 +95,13 @@ final class Revision: ObservableObject {
         tarea = Task { @MainActor in
             var vistas = Set<UInt64>()
             for p in plan.activos where vistas.insert(p.cancion.id).inserted {
-                m.poner(cancion: p.cancion.id, despuesDe: nil)
+                m.poner(cancion: p.cancion.id, inicio: p.inicio, despuesDe: nil)
                 var bien = false
                 for _ in 0..<16 where !bien {
                     try? await Task.sleep(for: .milliseconds(500))
                     if Task.isCancelled { m.parar(); probando = false; return }
                     let e = m.estado
-                    bien = e.sonando && (e.id == p.cancion.id || e.titulo == p.cancion.titulo) && m.segundo > 1
+                    bien = e.sonando && (e.id == p.cancion.id || e.titulo == p.cancion.titulo) && m.segundo > (p.inicio ?? 0) + 1
                 }
                 resultados.append(Fila(id: p.cancion.titulo, estado: bien ? .bien : .mal, detalle: bien ? tr("Suena", "Plays") : tr("No sonó. Descárgala en Música", "Didn't play. Download it in Music")))
             }

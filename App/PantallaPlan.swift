@@ -3,8 +3,8 @@ import SwiftUI
 
 struct PantallaPlan: View {
     enum Hoja: Identifiable {
-        case cancion(Double), buscar, revisar
-        var id: String { switch self { case .cancion(let k): "c\(k)"; case .buscar: "b"; case .revisar: "r" } }
+        case cancion(Double), inicio(Punto), mensaje(Double), buscar, revisar
+        var id: String { switch self { case .cancion(let k): "c\(k)"; case .inicio(let p): "i\(p.id)"; case .mensaje(let k): "m\(k)"; case .buscar: "b"; case .revisar: "r" } }
     }
     @EnvironmentObject var corredor: Corredor
     @AppStorage("idioma") private var idioma = "es"
@@ -93,6 +93,8 @@ struct PantallaPlan: View {
             .sheet(item: $hoja) { h in
                 switch h {
                 case .cancion(let km): Selector { elegir($0, km) }.ignoresSafeArea()
+                case .inicio(let p): PantallaInicio(punto: p)
+                case .mensaje(let km): PantallaMensaje(km: km)
                 case .buscar: PantallaBuscar()
                 case .revisar: PantallaRevision()
                 }
@@ -101,6 +103,7 @@ struct PantallaPlan: View {
                 TextField(tr("Kilómetro", "Kilometer"), text: $kmTexto).keyboardType(.decimalPad)
                 Button(tr("Cancelar", "Cancel"), role: .cancel) {}
                 Button(kmAnterior == nil ? tr("Elegir canción", "Choose song") : tr("Guardar", "Save")) { guardarKm() }
+                if kmAnterior == nil { Button(tr("Mensaje de voz", "Voice message")) { guardarKm(mensaje: true) } }
             } message: { Text(tr("Un número mayor que 0 y hasta \(textoKm(corredor.plan.distanciaKm)). Acepta decimales.", "A number above 0 and up to \(textoKm(corredor.plan.distanciaKm)). Decimals are fine.")) }
             .sheet(isPresented: $elegirPlaylist) { PantallaPlaylists() }
             #if DEBUG
@@ -110,27 +113,44 @@ struct PantallaPlan: View {
     }
 
     private func fila(_ km: Double) -> some View {
-        let p = corredor.plan.punto(en: km), exacto = km != km.rounded()
+        let p = corredor.plan.punto(en: km), m = corredor.plan.mensaje(en: km), exacto = km != km.rounded()
         return HStack(spacing: 12) {
             Text(textoKm(km)).font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(p == nil ? .white : Color.lima).frame(width: 56, alignment: .leading)
+                .foregroundStyle(p == nil && m == nil ? .white : Color.lima).frame(width: 56, alignment: .leading)
             VStack(alignment: .leading) {
                 Text(p?.cancion.titulo ?? tr("Playlist base", "Base playlist")).foregroundStyle(p == nil ? Color.apagado : .white).lineLimit(2)
                 if let a = p?.cancion.artista, !a.isEmpty { Text(a).font(.caption).foregroundStyle(Color.apagado).lineLimit(1) }
+                if let i = p?.inicio { extra("forward.end.fill", tr("Empieza en \(textoTiempo(i))", "Starts at \(textoTiempo(i))")) }
+                if let m { extra("mic.fill", tr("Mensaje de \(m.nombre)", "Message from \(m.nombre)")) }
             }
             Spacer(minLength: 4)
-            if p == nil {
-                Button(tr("Ajustar", "Set")) { abrirSelector(km) }.buttonStyle(.bordered).tint(.white)
+            if p == nil && m == nil {
+                Menu(tr("Ajustar", "Set")) {
+                    Button(tr("Elegir canción", "Choose song"), systemImage: "music.note") { abrirSelector(km) }
+                    Button(tr("Agregar mensaje de voz", "Add voice message"), systemImage: "mic") { hoja = .mensaje(km) }
+                }
+                .buttonStyle(.bordered).tint(.white)
                     .accessibilityLabel(tr("Ajustar canción del kilómetro \(textoKm(km))", "Set song for kilometer \(textoKm(km))"))
             } else {
                 Menu(tr("Cambiar", "Change")) {
-                    Button(tr("Elegir otra canción", "Choose another song"), systemImage: "music.note") { abrirSelector(km) }
+                    Button(p == nil ? tr("Elegir canción", "Choose song") : tr("Elegir otra canción", "Choose another song"), systemImage: "music.note") { abrirSelector(km) }
+                    if let p { Button(tr("Empezar en el coro", "Start at the chorus"), systemImage: "forward.end") { conPermiso { hoja = .inicio(p) } } }
+                    Button(m == nil ? tr("Agregar mensaje de voz", "Add voice message") : tr("Cambiar mensaje de voz", "Edit voice message"), systemImage: "mic") { hoja = .mensaje(km) }
                     Button(tr("Cambiar kilómetro", "Change kilometer"), systemImage: "ruler") { kmAnterior = km; kmTexto = textoKm(km); pidiendoKm = true }
-                    Button(exacto ? tr("Borrar punto", "Delete point") : tr("Usar playlist base", "Use base playlist"), systemImage: "trash", role: .destructive) { corredor.plan.quitar(km: km) }
+                    if p != nil || exacto {
+                        Button(exacto ? tr("Borrar punto", "Delete point") : tr("Usar playlist base", "Use base playlist"), systemImage: "trash", role: .destructive) {
+                            corredor.plan.quitar(km: km)
+                            if exacto { corredor.plan.quitarMensaje(km: km) }
+                        }
+                    }
                 }
                 .buttonStyle(.bordered).accessibilityLabel(tr("Cambiar canción del kilómetro \(textoKm(km))", "Change song for kilometer \(textoKm(km))"))
             }
         }
+    }
+
+    private func extra(_ icono: String, _ texto: String) -> some View {
+        HStack(spacing: 5) { Image(systemName: icono).accessibilityHidden(true); Text(texto).lineLimit(1) }.font(.caption).foregroundStyle(Color.lima)
     }
 
     private var botones: some View {
@@ -160,11 +180,11 @@ struct PantallaPlan: View {
         corredor.plan.asignar(CancionRef(id: item.persistentID, titulo: item.title ?? tr("Sin título", "Untitled"), artista: item.artist ?? ""), km: km)
     }
 
-    private func guardarKm() {
+    private func guardarKm(mensaje: Bool = false) {
         guard let km = Plan.leerKm(kmTexto, maximo: corredor.plan.distanciaKm) else {
             corredor.aviso = tr("Escribe un kilómetro entre 0 y \(textoKm(corredor.plan.distanciaKm)), como 20.5.", "Type a kilometer between 0 and \(textoKm(corredor.plan.distanciaKm)), like 20.5."); return
         }
-        if let a = kmAnterior { corredor.plan.mover(de: a, a: km) } else { abrirSelector(km) }
+        if let a = kmAnterior { corredor.plan.mover(de: a, a: km) } else if mensaje { hoja = .mensaje(km) } else { abrirSelector(km) }
     }
 }
 

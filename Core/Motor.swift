@@ -11,8 +11,17 @@ protocol ControlMusica: AnyObject {
     var estado: EstadoMusica { get }
     func esDePlaylist(_ id: UInt64) -> Bool
     /// Pone la canción (si hay) y, detrás, la playlist a partir de donde iba.
-    func poner(cancion: UInt64?, despuesDe ultima: UInt64?)
+    /// `inicio` es el segundo donde arranca la canción.
+    func poner(cancion: UInt64?, inicio: Double?, despuesDe ultima: UInt64?)
     func parar()
+}
+
+/// Reproduce los mensajes de voz encima de la música.
+protocol ControlVoz: AnyObject {
+    var hablando: Bool { get }
+    /// Devuelve false si no pudo empezar.
+    func decir(_ m: Mensaje) -> Bool
+    func callar()
 }
 
 struct Registro: Codable, Equatable, Identifiable {
@@ -44,6 +53,8 @@ struct EstadoCarrera: Codable, Identifiable {
     var segundos = 0.0
     var disparados: Set<UUID> = []
     var pendiente: Orden?
+    /// Opcional para poder leer carreras guardadas antes de que existieran los mensajes.
+    var porDecir: [Mensaje]?
     var actual: Punto?
     var ultimaPlaylist: UInt64?
     var semilla = UInt64.random(in: 1...UInt64.max)
@@ -62,21 +73,23 @@ final class Motor {
 
     private(set) var estado: EstadoCarrera
     private let musica: ControlMusica
+    private let voz: ControlVoz?
     /// Se llama cuando hay que guardar en el teléfono.
     var alGuardar: ((EstadoCarrera) -> Void)?
     private var ultimoPulso: Date
     private var ultimoGuardado: Date
     private var calladaDesde: Date?
 
-    init(estado: EstadoCarrera, musica: ControlMusica) {
+    init(estado: EstadoCarrera, musica: ControlMusica, voz: ControlVoz? = nil) {
         self.estado = estado
         self.musica = musica
+        self.voz = voz
         ultimoPulso = estado.guardado
         ultimoGuardado = estado.guardado
     }
 
-    static func nueva(plan: Plan, simulada: Bool, musica: ControlMusica, ahora: Date = Date()) -> Motor {
-        Motor(estado: EstadoCarrera(plan: plan, simulada: simulada, inicio: ahora, guardado: ahora), musica: musica)
+    static func nueva(plan: Plan, simulada: Bool, musica: ControlMusica, voz: ControlVoz? = nil, ahora: Date = Date()) -> Motor {
+        Motor(estado: EstadoCarrera(plan: plan, simulada: simulada, inicio: ahora, guardado: ahora), musica: musica, voz: voz)
     }
 
     func arrancar(ahora: Date = Date()) {
@@ -91,6 +104,11 @@ final class Motor {
         anotar(tr("Carrera recuperada", "Run recovered"), .info, ahora)
         if let p = estado.pendiente, p.punto != nil, ahora.timeIntervalSince(p.desde) > 120 {
             fallo(p, ahora); estado.pendiente = nil
+        }
+        // Un mensaje que llegaría minutos tarde ya no tiene sentido.
+        if ahora.timeIntervalSince(estado.guardado) > 120 {
+            estado.porDecir?.forEach { anotarMensaje($0, false, ahora) }
+            estado.porDecir = nil
         }
         if estado.pendiente == nil, !musica.estado.sonando, estado.fase == .corriendo, !estado.plan.playlists.isEmpty {
             estado.pendiente = Orden(punto: nil, desde: ahora)
@@ -110,9 +128,15 @@ final class Motor {
             let tiempo = estado.segundos + max(0, ahora.timeIntervalSince(ultimoPulso))
             anotar(tr("Kilómetro \(Int(estado.km)) en \(textoTiempo(tiempo))", "Kilometer \(Int(estado.km)) in \(textoTiempo(tiempo))"), .info, ahora)
         }
-        let alcanzados = estado.plan.activos.filter {
-            !estado.disparados.contains($0.id) && $0.km * 1000 <= estado.metros + 0.001
+        let llego = { (id: UUID, km: Double) in !self.estado.disparados.contains(id) && km * 1000 <= self.estado.metros + 0.001 }
+        let mensajes = estado.plan.mensajesActivos.filter { llego($0.id, $0.km) }
+        let alcanzados = estado.plan.activos.filter { llego($0.id, $0.km) }
+        if !mensajes.isEmpty {
+            mensajes.forEach { estado.disparados.insert($0.id) }
+            estado.porDecir = (estado.porDecir ?? []) + mensajes
+            guardar(ahora)
         }
+        defer { atenderMensajes(ahora) }
         guard let toca = alcanzados.last else { return }
         // Se marcan antes de poner la música: si la app se cierra aquí, no se repiten.
         alcanzados.forEach { estado.disparados.insert($0.id) }
@@ -146,11 +170,13 @@ final class Motor {
         guard estado.fase != .terminada else { return }
         pulso(ahora: ahora)
         if let p = estado.pendiente, p.punto != nil { fallo(p, ahora) }
+        estado.porDecir?.forEach { anotarMensaje($0, false, ahora) }
+        estado.porDecir = nil
         estado.pendiente = nil
         estado.actual = nil
         estado.fase = .terminada
         anotar(tr("Terminada: \(String(format: "%.2f", estado.km)) km en \(textoTiempo(estado.segundos))", "Finished: \(String(format: "%.2f", estado.km)) km in \(textoTiempo(estado.segundos))"), .info, ahora)
-        if estado.simulada { musica.parar() }
+        if estado.simulada { voz?.callar(); musica.parar() }
         guardar(ahora)
     }
 
@@ -160,6 +186,7 @@ final class Motor {
         if estado.fase == .corriendo { estado.segundos += max(0, ahora.timeIntervalSince(ultimoPulso)) }
         ultimoPulso = ahora
         atenderPendiente(ahora)
+        atenderMensajes(ahora)
         seguirMusica(ahora)
         if ahora.timeIntervalSince(ultimoGuardado) >= 5 { guardar(ahora) }
     }
@@ -190,7 +217,22 @@ final class Motor {
         orden.intentos += 1
         orden.ultimo = ahora
         estado.pendiente = orden
-        musica.poner(cancion: orden.punto?.cancion.id, despuesDe: estado.ultimaPlaylist)
+        musica.poner(cancion: orden.punto?.cancion.id, inicio: orden.punto?.inicio, despuesDe: estado.ultimaPlaylist)
+    }
+
+    /// Si en el mismo kilómetro hay canción, primero entra la canción y el mensaje suena encima.
+    private func atenderMensajes(_ ahora: Date) {
+        guard estado.fase == .corriendo, let m = estado.porDecir?.first, estado.pendiente?.punto == nil, voz?.hablando != true else { return }
+        // Se quita antes de sonar, igual que las canciones: así nunca se repite.
+        estado.porDecir?.removeFirst()
+        guardar(ahora)
+        anotarMensaje(m, voz?.decir(m) ?? false, ahora)
+        guardar(ahora)
+    }
+
+    private func anotarMensaje(_ m: Mensaje, _ bien: Bool, _ ahora: Date) {
+        anotar(bien ? tr("Mensaje de \(m.nombre): sonó", "Message from \(m.nombre): played")
+                    : tr("Mensaje de \(m.nombre): NO SONÓ", "Message from \(m.nombre): DID NOT PLAY"), bien ? .bien : .mal, ahora)
     }
 
     private func suena(_ orden: Orden) -> Bool {
