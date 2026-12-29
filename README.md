@@ -20,7 +20,7 @@ KMxM comes from my passion for running, and from needing that extra push when a 
 
 - **Songs by distance.** Each song plays once when you reach its kilometer. Decimals work (7.5 km).
 - **Start at the chorus.** Pick the exact second where a song begins.
-- **Voice messages.** Record a message from family or friends for any kilometer. The music gets quieter while it plays.
+- **Voice messages.** Record a message from family or friends for any kilometer, or share an audio file to KMxM from another app. The music gets quieter while it plays.
 - **Works offline during the run.** It uses GPS and songs downloaded in Apple Music.
 - **Built to keep running with the screen locked.**
 - **Recovers from failures.** If a song doesn't start, it retries and then falls back to the playlist. If the app closes mid-run, it picks up where it was without repeating songs.

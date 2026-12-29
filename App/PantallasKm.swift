@@ -58,7 +58,9 @@ struct PantallaInicio: View {
 struct PantallaMensaje: View {
     @EnvironmentObject var corredor: Corredor
     @Environment(\.dismiss) private var cerrar
-    let km: Double
+    @State private var km: Double
+    /// Audio que llegó desde otra app, como WhatsApp. Falta elegir el kilómetro.
+    private let recibido: URL?
     @StateObject private var grabador = Grabador()
     @StateObject private var voz = Voz()
     @State private var nombre = ""
@@ -68,11 +70,20 @@ struct PantallaMensaje: View {
     @State private var error: String?
     @State private var guardado = false
 
+    init(km: Double, recibido: URL? = nil) { _km = State(initialValue: km); self.recibido = recibido }
+
     private var anterior: Mensaje? { corredor.plan.mensaje(en: km) }
 
     var body: some View {
         NavigationStack {
             Form {
+                if recibido != nil {
+                    Section {
+                        Picker(tr("Kilómetro", "Kilometer"), selection: $km) { ForEach(corredor.plan.filas, id: \.self) { Text(textoKm($0)).tag($0) } }
+                    } header: { Text(tr("¿En qué kilómetro suena?", "At which kilometer?")) } footer: {
+                        if let a = anterior { Text(tr("Reemplazará el mensaje de \(a.nombre).", "It will replace the message from \(a.nombre).")).foregroundStyle(.orange) }
+                    }
+                }
                 Section(tr("¿De quién es?", "Who is it from?")) { TextField(tr("Ej. Mamá", "E.g. Mom"), text: $nombre) }
                 Section {
                     if let archivo {
@@ -88,14 +99,14 @@ struct PantallaMensaje: View {
                     Button { voz.callar(); trayendo = true } label: { Label(tr("Traer un audio de Archivos", "Import from Files"), systemImage: "folder") }.disabled(grabador.grabando)
                     if let error { Text(error).foregroundStyle(.orange) }
                 } footer: {
-                    Text(tr("Hasta 1 minuto al grabar. Durante la carrera la música baja, suena el mensaje y la música vuelve a subir.", "Up to 1 minute when recording. During the run the music gets quieter, the message plays, and the music comes back up."))
+                    Text(tr("Para usar una nota de voz de WhatsApp, ábrela en WhatsApp y compártela con KMxM. Durante la carrera la música baja, suena el mensaje y la música vuelve a subir.", "To use a WhatsApp voice note, open WhatsApp and share it with KMxM. During the run the music gets quieter, the message plays, and the music comes back up."))
                 }
-                if anterior != nil {
+                if recibido == nil, anterior != nil {
                     Button(tr("Borrar mensaje", "Delete message"), role: .destructive) { corredor.plan.quitarMensaje(km: km); limpiar(); cerrar() }
                 }
             }
             .scrollContentBackground(.hidden).background(Color.tinta)
-            .navigationTitle(tr("Mensaje del km \(textoKm(km))", "Km \(textoKm(km)) message")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(recibido != nil ? tr("Audio recibido", "Shared audio") : tr("Mensaje del km \(textoKm(km))", "Km \(textoKm(km)) message")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("Cancelar", "Cancel")) { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) { Button(tr("Guardar", "Save")) { guardar() }.disabled(archivo == nil || grabador.grabando) }
@@ -108,7 +119,9 @@ struct PantallaMensaje: View {
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear { if archivo == nil, let a = anterior { nombre = a.nombre; archivo = a.archivo; duracion = a.duracion } }
+        .onAppear {
+            if let recibido, archivo == nil { recibir(recibido); try? FileManager.default.removeItem(at: recibido) }
+            else if archivo == nil, let a = anterior { nombre = a.nombre; archivo = a.archivo; duracion = a.duracion } }
         .onDisappear { grabador.cancelar(); voz.callar(); if !guardado { limpiar() } }
     }
 

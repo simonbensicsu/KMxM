@@ -5,6 +5,7 @@ import SwiftUI
 struct KmMusicaApp: App {
     @StateObject private var corredor: Corredor
     @AppStorage("idioma") private var idioma = "es"
+    @State private var recibido: Recibido?
     init() {
         #if DEBUG
         _corredor = StateObject(wrappedValue: Demo.corredor())
@@ -22,12 +23,28 @@ struct KmMusicaApp: App {
             .environmentObject(corredor)
             .preferredColorScheme(.dark)
             .tint(.lima)
+            .onOpenURL { u in
+                guard u.isFileURL else { return }
+                if corredor.carrera != nil {
+                    try? FileManager.default.removeItem(at: u)
+                    corredor.aviso = tr("Termina la carrera y vuelve a compartir el audio.", "Finish your run, then share the audio again."); return
+                }
+                // Si había otra ventana abierta se cierra; si no, esta no aparecería.
+                UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first?.dismiss(animated: false)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { recibido = Recibido(url: u) }
+            }
+            .sheet(item: $recibido) { r in
+                let filas = corredor.plan.filas
+                PantallaMensaje(km: filas.first { corredor.plan.mensaje(en: $0) == nil } ?? filas.first ?? 1, recibido: r.url).environmentObject(corredor).tint(.lima)
+            }
             .alert("KMxM", isPresented: Binding(get: { corredor.aviso != nil }, set: { if !$0 { corredor.aviso = nil } })) {
                 Button(tr("Entendido", "OK"), role: .cancel) {}
             } message: { Text(corredor.aviso ?? "") }
         }
     }
 }
+
+private struct Recibido: Identifiable { let id = UUID(); let url: URL }
 
 extension Color {
     static let lima = Color(red: 0.776, green: 1, blue: 0.239)
