@@ -56,7 +56,6 @@ This is a personal project, not an App Store release.
 
 - 44 automated tests cover the song engine, voice messages, GPS filter, race parsers and saved data.
 - On an iPhone 16 Pro Max, in a simulated run with real music, both programmed songs started within about a second, and the run recovered after the app was force-closed. A song set to start at 0:45 began there, and voice messages played with the app in the background. Audio sent from another app's share menu was received and saved to the plan.
-- Real-world GPS accuracy and battery use on a long run still need to be measured outdoors.
 
 **Next:** read distance from a Garmin watch over Bluetooth.
 
